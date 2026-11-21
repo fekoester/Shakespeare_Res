@@ -1,0 +1,74 @@
+[
+  {
+    "family": "att_reservoir",
+    "args": "--model att_reservoir --res 100 --hid 20",
+    "trainable_params": 45259,
+    "test_bpc": 2.9414170697245514,
+    "test_acc": 0.395095,
+    "train_time_s": 19.9712917804718
+  },
+  {
+    "family": "att_reservoir",
+    "args": "--model att_reservoir --res 130 --hid 26",
+    "trainable_params": 96259,
+    "test_bpc": 2.8706013023256767,
+    "test_acc": 0.40906,
+    "train_time_s": 28.150933027267456
+  },
+  {
+    "family": "att_reservoir",
+    "args": "--model att_reservoir --res 170 --hid 33",
+    "trainable_params": 198389,
+    "test_bpc": 2.8173091724768033,
+    "test_acc": 0.41376,
+    "train_time_s": 39.8956995010376
+  },
+  {
+    "family": "transformer",
+    "args": "--model transformer --emb 32 --hid 128 --heads 4 --layers 4 --norm_first",
+    "trainable_params": 54651,
+    "test_bpc": 2.9032426087130303,
+    "test_acc": 0.398235,
+    "train_time_s": 557.709968328476
+  },
+  {
+    "family": "transformer",
+    "args": "--model transformer --emb 48 --hid 192 --heads 4 --layers 4 --norm_first",
+    "trainable_params": 118811,
+    "test_bpc": 2.7598945873372505,
+    "test_acc": 0.422405,
+    "train_time_s": 749.39803647995
+  },
+  {
+    "family": "transformer",
+    "args": "--model transformer --emb 64 --hid 256 --heads 4 --layers 4 --norm_first",
+    "trainable_params": 207547,
+    "test_bpc": 2.7104799011764333,
+    "test_acc": 0.42909,
+    "train_time_s": 973.3218970298767
+  },
+  {
+    "family": "reservoir",
+    "args": "--model reservoir --res 750",
+    "trainable_params": 44309,
+    "test_bpc": 3.062466928983248,
+    "test_acc": 0.3776,
+    "train_time_s": 152.4221339225769
+  },
+  {
+    "family": "reservoir",
+    "args": "--model reservoir --res 1700",
+    "trainable_params": 100359,
+    "test_bpc": 3.0015083824956568,
+    "test_acc": 0.390565,
+    "train_time_s": 636.3214299678802
+  },
+  {
+    "family": "reservoir",
+    "args": "--model reservoir --res 3400",
+    "trainable_params": 200659,
+    "test_bpc": 3.0281542519377336,
+    "test_acc": 0.39583,
+    "train_time_s": 2377.730567932129
+  }
+]

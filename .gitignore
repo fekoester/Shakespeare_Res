@@ -24,3 +24,6 @@ results_*.csv
 # test scratch
 tests/_orig_models/
 results/runs/
+
+# model weights
+*.pt
