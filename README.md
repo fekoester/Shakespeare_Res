@@ -109,10 +109,42 @@ python benchmark.py --protocol quick --out results/quick   # the CPU sanity chec
 | training | `--epochs`, `--steps_per_epoch`, `--batch`, `--lr`, `--warmup_steps`, `--eval_windows`, `--test_windows`, `--seed` |
 | schedule and splits | `--protocol paper`, `--shards`, `--shard_epochs`, `--test_frac`, `--val_frac` |
 | data | `--data`, `--no_lowercase` |
+| hardware | `--device`, `--precision {auto,fp32,bf16,fp16}`, `--rocblas_lib`, `--tunableop {auto,on,use,off}` |
 
 Each run writes `checkpoints/<name>/model.pt` (weights, config and vocabulary) and `metrics.json` (per-epoch validation bpc and accuracy, test bpc and accuracy, trainable parameters).
 
 **Data splits** are contiguous. By default, test is the last 10% of the corpus, as in v0.1, and validation is the 5% just before it; the epoch with the best validation loss is the one evaluated on test. `--protocol paper` uses the last sixth for testing, no validation split, and 5 training shards with 5 passes each.
+
+### AMD RX 5700 (gfx1010)
+
+With AMD's TheRock PyTorch wheels (`torch[device-gfx1010]`), rocBLAS has only generic fallback GEMM kernels for this GPU. `utils/gpu.py` sets things up automatically on gfx1010:
+
+- **Tuned kernels:** loads rocBLAS's navi21 kernels rebuilt for gfx1010 from `~/Work/gfx1010-tuned-rocblas/library` (`--rocblas_lib`, built by that folder's `scripts/build.sh`).
+- **TunableOp:** enables PyTorch TunableOp and caches the chosen kernels in `<out_dir>/tunableop_gfx1010_*.csv` (`--tunableop`).
+- **Precision:** uses fp32 instead of bf16 autocast. bf16, and PyTorch's own fp16 GEMMs, are slower than fp32 on this chip.
+
+`--precision fp16` is faster still, but less accurate. Linear layers run on rocBLAS's pure-fp16 GEMM (`utils/fp16_gemm.py`), which uses packed fp16 math at about twice the fp32 rate. It accumulates in fp16, and the weight gradient is summed in fp32 over chunks of 256 tokens. Per GEMM its error is 0.2-0.9 % (about bf16 level). In a long run, though, the loss ended 0.09-0.13 nats above fp32 (1500 steps, GPT on 5.5M TinyStories tokens, about 4.5 passes). Neither smaller chunks nor a larger loss scale closed that gap. Use it where speed matters more than the last bit of loss. GradScaler handles loss scaling.
+
+Measured on a GPT-style model on TinyStories (12M parameters):
+
+| setting | tokens/s |
+|---|---|
+| stock rocBLAS, fp32 | 42k |
+| tuned kernels + TunableOp, fp32 | 64k |
+| tuned kernels, `--precision fp16` | 85k |
+
+Character Transformer on Shakespeare (6 layers, `--emb 256 --hid 1024 --seq 64 --batch 256`, 400 steps):
+
+| setting | epoch | run incl. evaluation |
+|---|---|---|
+| before (bf16 autocast, stock rocBLAS) | 580 s | 594 s |
+| now, first run (TunableOp tunes the training GEMMs once) | 119 s | 127 s |
+| now, later runs (cached in `<out_dir>/tunableop_*.csv`) | 61 s | 69 s |
+| now, `--precision fp16` | 48 s | |
+
+TunableOp tuning is paused during evaluation, whose batch shapes would otherwise each be tuned once.
+
+Start Python with `env -u HSA_OVERRIDE_GFX_VERSION` (the override runs gfx1030 code on gfx1010 and corrupts training). `utils/gpu.py` also drops it when the installed torch has native gfx1010 kernels.
 
 ## Changes in 0.2
 

@@ -33,10 +33,14 @@ from tqdm import tqdm
 from models.att_reservoir import AttReservoirNet
 from models.reservoir import ReservoirNet
 from models.transformer import CharTransformer
+from utils import fp16_gemm
 from utils.data_utils import build_vocab, encode, iterate_windows, load_corpus, shard_tokens, split_tokens
-from utils.training_utils import amp_context, count_parameters, get_hash, set_seed
+from utils.gpu import amp_context, resolve_precision, setup_gpu, tuning_paused
+from utils.training_utils import count_parameters, get_hash, set_seed
 
 LN2 = math.log(2.0)
+# settings that say how a run is executed, not what is trained; left out of the run name hash
+RUNTIME_KEYS = ("quiet", "device", "precision", "rocblas_lib", "tunableop")
 
 # The setup of the paper: Adam 1e-4, batch 1024, 6 contiguous shards (5 train, 1 test), 5 passes per shard,
 # no validation split, all windows evaluated.
@@ -86,6 +90,15 @@ def build_parser():
     ap.add_argument("--test_windows", type=int, default=0, help="test windows for the final evaluation (0: all)")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--precision", default="auto", choices=["auto", "fp32", "bf16", "fp16"],
+                    help="auto: fp32 on CPU and on the RX 5700 (gfx1010), bf16 autocast on other GPUs. fp16: fp16 "
+                         "autocast with loss scaling; on AMD GPUs linear layers use fp16-accumulating rocBLAS GEMMs "
+                         "(utils/fp16_gemm.py, ~2x fp32 speed on gfx1010, about bf16 accuracy)")
+    ap.add_argument("--rocblas_lib", default="auto",
+                    help="AMD GPUs: tuned rocBLAS kernel library ('auto': ~/Work/gfx1010-tuned-rocblas/library on gfx1010 "
+                         "if present, 'none', or a directory); see utils/gpu.py")
+    ap.add_argument("--tunableop", default="auto", choices=["auto", "on", "use", "off"],
+                    help="AMD GPUs: PyTorch TunableOp GEMM tuning, cached in --out_dir (auto: on for gfx1010)")
     ap.add_argument("--out_dir", default="checkpoints")
     ap.add_argument("--name", default="", help="run name (default: model + hash of the config)")
     ap.add_argument("--quiet", action="store_true")
@@ -123,7 +136,7 @@ def evaluate(model, tokens, cfg, device, max_windows=0):
     loss_sum, correct, n = 0.0, 0, 0
     for x, y in iterate_windows(tokens, cfg.seq, 4096, max_windows=max_windows):
         x, y = x.to(device), y.to(device)
-        with amp_context(device):
+        with amp_context(device, cfg.precision), tuning_paused():
             logits = model(x).float()
         loss_sum += F.cross_entropy(logits, y, reduction="sum").item()
         correct += (logits.argmax(-1) == y).sum().item()
@@ -177,6 +190,11 @@ def fit_ridge(model: ReservoirNet, train_tok, val_tok, cfg, device, lambdas=None
 def run(cfg, verbose=True):
     set_seed(cfg.seed)
     device = torch.device(cfg.device)
+    gpu = setup_gpu(device, cfg.rocblas_lib, cfg.tunableop, cfg.out_dir, verbose=verbose and not cfg.quiet)
+    gpu["precision"] = resolve_precision(device, cfg.precision)
+    if gpu["precision"] == "fp16" and device.type == "cuda" and torch.version.hip:
+        fp16_gemm.enable()
+        gpu["fp16_gemm"] = "rocblas_hgemm"
     text = load_corpus(cfg.data) if not cfg.no_lowercase else open(cfg.data, encoding="utf-8").read()
     vocab, c2i, _ = build_vocab(text)
     tokens = encode(text, c2i)
@@ -189,7 +207,7 @@ def run(cfg, verbose=True):
     if cfg.readout == "ridge" and not has_val:
         raise ValueError("--readout ridge chooses its regulariser on the validation split; use --val_frac > 0")
     n_params = count_parameters(model)
-    name = cfg.name or f"{cfg.model}_{get_hash({k: v for k, v in vars(cfg).items() if k not in ('quiet', 'device')})}"
+    name = cfg.name or f"{cfg.model}_{get_hash({k: v for k, v in vars(cfg).items() if k not in RUNTIME_KEYS})}"
     out_dir = os.path.join(cfg.out_dir, name)
     os.makedirs(out_dir, exist_ok=True)
     if verbose:
@@ -207,6 +225,7 @@ def run(cfg, verbose=True):
         best = {"val_loss": v_loss, "epoch": 0, "state": {k: v.clone() for k, v in model.state_dict().items()}}
     else:
         opt = torch.optim.Adam(trainable_module(model).parameters(), lr=cfg.lr)
+        scaler = torch.amp.GradScaler("cuda", enabled=gpu["precision"] == "fp16" and device.type == "cuda")
         sched = torch.optim.lr_scheduler.LambdaLR(
             opt, lambda step: min(1.0, (step + 1) / cfg.warmup_steps) if cfg.warmup_steps > 0 else 1.0)
         g = torch.Generator().manual_seed(cfg.seed)
@@ -224,11 +243,12 @@ def run(cfg, verbose=True):
                     desc = f"epoch {ep}" + (f" shard {si + 1}/{len(shards)} pass {k + 1}" if len(shards) > 1 else "")
                     for x, y in tqdm(it, total=total, desc=desc, disable=not verbose or cfg.quiet, leave=False):
                         x, y = x.to(device), y.to(device)
-                        with amp_context(device):
+                        with amp_context(device, cfg.precision):
                             loss = F.cross_entropy(model(x).float(), y)
                         opt.zero_grad(set_to_none=True)
-                        loss.backward()
-                        opt.step()
+                        scaler.scale(loss).backward()
+                        scaler.step(opt)
+                        scaler.update()
                         sched.step()
                         s_loss += loss.item() * len(y)
                         s_n += len(y)
@@ -257,7 +277,7 @@ def run(cfg, verbose=True):
     t_loss, t_acc = evaluate(model, test_tok, cfg, device, cfg.test_windows)
     metrics = {"name": name, "model": cfg.model, "trainable_params": n_params, "best_epoch": best["epoch"],
                "val_bpc": best["val_loss"] / LN2 if has_val else None, "test_loss": t_loss, "test_bpc": t_loss / LN2,
-               "test_acc": t_acc, "train_time_s": time.time() - t0, "history": history, **extra,
+               "test_acc": t_acc, "train_time_s": time.time() - t0, "gpu": gpu, "history": history, **extra,
                "config": {k: v for k, v in vars(cfg).items() if k != "quiet"}}
     torch.save({"model": model.state_dict(), "config": metrics["config"], "vocab": vocab},
                os.path.join(out_dir, "model.pt"))

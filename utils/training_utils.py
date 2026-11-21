@@ -4,11 +4,12 @@ Shared helpers: seeding, parameter counting, training/eval loops.
 
 import hashlib
 import random
-from contextlib import nullcontext
 
 import numpy as np
 import torch
 from tqdm import tqdm
+
+from utils.gpu import amp_context  # re-exported; precision is chosen per GPU there
 
 __all__ = ["set_seed", "get_hash", "count_parameters", "amp_context", "run_epoch"]
 
@@ -28,10 +29,6 @@ def count_parameters(model):
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
 
 
-def amp_context(device):
-    """bf16 autocast on CUDA only (on CPU it is slower and less accurate)."""
-    dev = torch.device(device)
-    return torch.autocast("cuda", dtype=torch.bfloat16) if dev.type == "cuda" else nullcontext()
 
 def run_epoch(
     model, dataloader, criterion, optimizer=None, scaler=None, device="cpu"
