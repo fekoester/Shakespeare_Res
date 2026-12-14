@@ -26,6 +26,8 @@ python generate.py checkpoints/<run>/model.pt --prompt "to be, or not to be" --l
 
 All options, the paper's protocol and the benchmarks are in [Usage](#usage).
 
+**Try it in the browser:** a 1,024-unit reservoir with an attention-enhanced readout, trained on the complete works, writes Shakespeare live on [the project page](https://fekoester.github.io/projects/reservoir-language-model/). How it was trained: [browser_demo/](browser_demo/).
+
 ## What is compared
 
 This repo compares three small next-character models on the complete works of Shakespeare (9M characters, lowercased, 59-symbol vocabulary). Each model reads a window of 32 characters and predicts the next one:
