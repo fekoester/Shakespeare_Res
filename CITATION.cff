@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the paper below."
+title: "Shakespeare_Res: reservoirs vs attention-enhanced reservoirs vs Transformers"
+type: software
+license: MIT
+repository-code: "https://github.com/fekoester/Shakespeare_Res"
+authors:
+  - family-names: "Köster"
+    given-names: "Felix"
+keywords:
+  - reservoir computing
+  - language model
+  - transformer
+  - echo state network
+  - character-level
+preferred-citation:
+  type: article
+  title: "Reservoir computing as a language model"
+  authors:
+    - family-names: "Köster"
+      given-names: "Felix"
+    - family-names: "Uchida"
+      given-names: "Atsushi"
+  journal: "Physical Review Applied"
+  volume: 26
+  start: "024051"
+  year: 2026
+  doi: "10.1103/sd11-x3ny"
+  url: "https://arxiv.org/abs/2507.15779"

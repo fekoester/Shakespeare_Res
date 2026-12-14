@@ -1,5 +1,33 @@
 # Shakespeare_Res: reservoirs vs attention-enhanced reservoirs vs Transformers
 
+**How close does a frozen random reservoir get to a Transformer as a character-level language model, once its readout may depend on the input?**
+
+[![CI](https://github.com/fekoester/Shakespeare_Res/actions/workflows/ci.yml/badge.svg)](https://github.com/fekoester/Shakespeare_Res/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+[![PyTorch 2.x](https://img.shields.io/badge/PyTorch-2.x-ee4c2c.svg)](https://pytorch.org)
+[![DOI](https://img.shields.io/badge/DOI-10.1103%2Fsd11--x3ny-blue.svg)](https://doi.org/10.1103/sd11-x3ny)
+[![arXiv](https://img.shields.io/badge/arXiv-2507.15779-b31b1b.svg)](https://arxiv.org/abs/2507.15779)
+
+<p align="center">
+  <img src="docs/media/paper_results.png" width="720" alt="Test bits per character of the three model families">
+  <br>
+  <em>Final test loss in the paper's protocol (Phys. Rev. Applied 2026). Training only a state-dependent readout on a frozen
+  reservoir closes most of the gap between a classic reservoir and a fully trained Transformer.</em>
+</p>
+
+## Quick start
+
+```bash
+pip install -r requirements.txt                                            # torch, numpy, tqdm, matplotlib
+python train.py --model att_reservoir --res 150 --hid 25 --epochs 5        # attention-enhanced reservoir
+python generate.py checkpoints/<run>/model.pt --prompt "to be, or not to be" --length 400
+```
+
+All options, the paper's protocol and the benchmarks are in [Usage](#usage).
+
+## What is compared
+
 This repo compares three small next-character models on the complete works of Shakespeare (9M characters, lowercased, 59-symbol vocabulary). Each model reads a window of 32 characters and predicts the next one:
 
 | model | what is trained | idea |
@@ -135,3 +163,32 @@ Each run writes `checkpoints/<name>/model.pt` (weights, config and vocabulary) a
 - **Transformer options:** `--norm_first`, `--dropout` and `--warmup_steps`. The defaults are unchanged.
 - **New scripts:** `generate.py` for sampling, and `benchmark.py` for the parameter-matched comparison (paper protocol or a quick CPU check) and the spectral-radius sweep.
 - **Housekeeping:** tests, CI and pyproject. The README no longer lists a CONTRIBUTING.md that didn't exist, and the LICENSE has a real name.
+
+## Citation
+
+If you use this code, please cite:
+
+```bibtex
+@article{koester2026reservoir,
+  title   = {Reservoir computing as a language model},
+  author  = {K{\"o}ster, Felix and Uchida, Atsushi},
+  journal = {Physical Review Applied},
+  volume  = {26},
+  pages   = {024051},
+  year    = {2026},
+  doi     = {10.1103/sd11-x3ny},
+  note    = {arXiv:2507.15779}
+}
+```
+
+## Related projects
+
+- [LAERC](https://github.com/fekoester/LAERC): the same idea scaled to a layered, GPT-2-tokenized language model on OpenWebText.
+- [AERes](https://github.com/fekoester/AERes): PyTorch library for attention-enhanced reservoir computing (arXiv:2312.16503).
+- [ASAERC](https://github.com/fekoester/ASAERC): attention readouts for a 2D PDE (physical) reservoir.
+- [Causal-Convolution-Transformer-CCT](https://github.com/fekoester/Causal-Convolution-Transformer-CCT): a GPT with a causal-convolution path in every block.
+- [MC_calc](https://github.com/fekoester/MC_calc): nonlinear memory capacity of a reservoir.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
