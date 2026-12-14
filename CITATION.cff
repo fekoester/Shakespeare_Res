@@ -7,6 +7,7 @@ repository-code: "https://github.com/fekoester/Shakespeare_Res"
 authors:
   - family-names: "Köster"
     given-names: "Felix"
+    orcid: "https://orcid.org/0000-0002-3577-3690"
 keywords:
   - reservoir computing
   - language model
@@ -19,6 +20,7 @@ preferred-citation:
   authors:
     - family-names: "Köster"
       given-names: "Felix"
+      orcid: "https://orcid.org/0000-0002-3577-3690"
     - family-names: "Uchida"
       given-names: "Atsushi"
   journal: "Physical Review Applied"
